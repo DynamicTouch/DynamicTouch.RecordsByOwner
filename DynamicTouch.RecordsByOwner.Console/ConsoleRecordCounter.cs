@@ -218,7 +218,7 @@ public sealed class ConsoleRecordCounter
             var input = Console.ReadLine()?.Trim();
             if (input == "*") return values.ToList();
             if (string.IsNullOrWhiteSpace(input)) return new List<T>();
-            var indexes = input.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
+            var indexes = input!.Split(',', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries);
             var result = new List<T>();
             var valid = true;
             foreach (var part in indexes)
