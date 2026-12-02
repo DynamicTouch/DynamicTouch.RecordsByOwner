@@ -1,0 +1,4 @@
+<Solution>
+  <Project Path="DynamicTouch.RecordsByOwner.XrmToolBox.csproj" />
+  <Project Path="DynamicTouch.RecordsByOwner.Console/DynamicTouch.RecordsByOwner.Console.csproj" />
+</Solution>

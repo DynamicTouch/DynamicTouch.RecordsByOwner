@@ -1,0 +1,28 @@
+<?xml version="1.0"?>
+<package>
+  <metadata>
+    <id>DynamicTouch.RecordsByOwner.XrmToolBox</id>
+    <version>2.0.0</version>
+    <title>Records By Owner</title>
+    <authors>DynamicTouch</authors>
+    <owners>DynamicTouch</owners>
+    <copyright>Copyright (c) 2026 DynamicTouch</copyright>
+    <license type="expression">MIT</license>
+    <projectUrl>https://github.com/DynamicTouch/DynamicTouch.RecordsByOwner</projectUrl>
+    <iconUrl>https://raw.githubusercontent.com/DynamicTouch/DynamicTouch.RecordsByOwner/master/assets/records-by-owner.png</iconUrl>
+    <icon>icon.png</icon>
+    <requireLicenseAcceptance>false</requireLicenseAcceptance>
+    <description>Count Dataverse records by owner, with user and solution filters.</description>
+    <summary>Count records by owner in XrmToolBox.</summary>
+    <releaseNotes>Version 2.0.0 updates the XrmToolBox dependencies and adds searchable users, email display, active solution selection, and a console application.</releaseNotes>
+    <tags>XrmToolBox Dataverse Records Owner Count</tags>
+    <dependencies>
+      <dependency id="XrmToolBox" version="1.2025.10.74" />
+    </dependencies>
+  </metadata>
+  <files>
+    <file src="icon.png" target="" />
+    <file src="LICENSE" target="LICENSE.txt" />
+    <file src="Plugins\DynamicTouch.RecordsByOwner.XrmToolBox.dll" target="lib\net48\Plugins" />
+  </files>
+</package>

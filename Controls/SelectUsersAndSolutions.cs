@@ -1,11 +1,5 @@
-﻿using System;
+using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
-using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace DynamicTouch.RecordsByOwner
@@ -17,14 +11,41 @@ namespace DynamicTouch.RecordsByOwner
             InitializeComponent();
         }
 
-        private void splitContainer1_Panel1_Paint(object sender, PaintEventArgs e)
-        {
+        public event EventHandler UserSearchChanged;
 
+        public string UserSearchText => textBoxUserSearch.Text;
+
+        public bool IsUpdatingList { get; private set; }
+
+        public void SetVisibleUsers(IList<User> users)
+        {
+            IsUpdatingList = true;
+            try
+            {
+                checkedListBoxUsers.DataSource = null;
+                checkedListBoxUsers.DataSource = users;
+                for (var index = 0; index < users.Count; index++)
+                {
+                    checkedListBoxUsers.SetItemChecked(index, users[index].IsSelected);
+                }
+            }
+            finally { IsUpdatingList = false; }
         }
 
-        private void checkedListBoxSolutions_ItemCheck(object sender, ItemCheckEventArgs e)
+        public void SetSolutions(IList<Solution> solutions)
         {
+            checkedListBoxSolutions.DisplayMember = "Name";
+            checkedListBoxSolutions.DataSource = null;
+            checkedListBoxSolutions.DataSource = solutions;
+            for (var index = 0; index < solutions.Count; index++)
+            {
+                checkedListBoxSolutions.SetItemChecked(index, solutions[index].IsSelected);
+            }
+        }
 
+        private void textBoxUserSearch_TextChanged(object sender, EventArgs e)
+        {
+            UserSearchChanged?.Invoke(this, EventArgs.Empty);
         }
     }
 }

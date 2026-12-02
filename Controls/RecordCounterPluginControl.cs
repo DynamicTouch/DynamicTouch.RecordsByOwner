@@ -24,6 +24,14 @@ namespace DynamicTouch.RecordsByOwner
         private List<SolutionComponent> SolutionComponents;
         private List<EntityMetadata> Entities;
 
+        private sealed class PluginData
+        {
+            public List<User> Users { get; set; }
+            public List<Solution> Solutions { get; set; }
+            public List<SolutionComponent> SolutionComponents { get; set; }
+            public List<EntityMetadata> Entities { get; set; }
+        }
+
         public RecordCounterPluginControl()
         {
             InitializeComponent();
@@ -34,51 +42,48 @@ namespace DynamicTouch.RecordsByOwner
 
             selectUsersAndSolutions1.checkedListBoxSolutions.ItemCheck += CheckedListBoxSolutions_ItemCheck;
             selectUsersAndSolutions1.checkedListBoxUsers.ItemCheck += CheckedListBoxUsers_ItemCheck;
+            selectUsersAndSolutions1.UserSearchChanged += (sender, args) => ApplyUserFilter();
             entityRecordBindingSource.DataSource = EntityItems;
             dataGridView1.DoubleBuffered(true);
         }
         private void CheckedListBoxUsers_ItemCheck(object sender, ItemCheckEventArgs e)
         {
-            Users[e.Index].IsSelected = (e.NewValue != CheckState.Unchecked);
-            UpdateOwnerRecords(e.Index);
+            if (selectUsersAndSolutions1.IsUpdatingList) return;
+            var user = selectUsersAndSolutions1.checkedListBoxUsers.Items[e.Index] as User;
+            if (user == null) return;
+            user.IsSelected = e.NewValue != CheckState.Unchecked;
+            UpdateOwnerRecords(user);
         }
-        private void UpdateOwnerRecords(int index)
+        private void UpdateOwnerRecords(User user)
         {
-            WorkAsync(new WorkAsyncInfo
+            foreach (var entity in EntityItems)
             {
-                Message = "Processing",
-                Work = (worker, args) =>
+                entity.AddOwner(new RecordByOwner
                 {
-                    User u = selectUsersAndSolutions1.checkedListBoxUsers.Items[index] as User;
-
-                    EntityItems.ToList().ForEach(en =>
-                    {
-                        en.AddOwner(
-                                new RecordByOwner
-                                {
-                                    Count = 0,
-                                    EntityId = en.MetadataId,
-                                    UserId = u.Id,
-                                    UserName = u.Name,
-                                    IsSelected = u.IsSelected,
-                                    Status = CountStatus.None
-                                },
-                                u.IsSelected,
-                                 true
-                            );
-                    }
-                    );
-                    args.Result = "Ready";
-                },
-                PostWorkCallBack = (args) =>
-                {
-                    UpdateEntityGridView();
-                }
+                    Count = 0,
+                    EntityId = entity.MetadataId,
+                    UserId = user.Id,
+                    UserName = user.Name,
+                    IsSelected = user.IsSelected,
+                    Status = CountStatus.None
+                }, user.IsSelected, true);
             }
-            );
+            UpdateEntityGridView();
+        }
+        private void ApplyUserFilter()
+        {
+            if (Users == null) return;
+            var search = selectUsersAndSolutions1.UserSearchText.Trim();
+            var visibleUsers = string.IsNullOrEmpty(search)
+                ? Users
+                : Users.Where(user =>
+                    (user.Name ?? string.Empty).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    (user.Email ?? string.Empty).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            selectUsersAndSolutions1.SetVisibleUsers(visibleUsers);
         }
         private void CheckedListBoxSolutions_ItemCheck(object sender, ItemCheckEventArgs e)
         {
+            if (Solutions == null || e.Index >= Solutions.Count) return;
             Solutions[e.Index].IsSelected = (e.NewValue != CheckState.Unchecked);
             UpdateEntityGridView();
         }
@@ -107,14 +112,124 @@ namespace DynamicTouch.RecordsByOwner
         }
         private void GetData()
         {
-            GetUsers();
-            GetSolutions();
-            GetSolutionsComponents();
-            GetEntities();
+            WorkAsync(new WorkAsyncInfo
+            {
+                Message = "Loading users, solutions and entity metadata",
+                Work = (worker, args) =>
+                {
+                    var data = new PluginData
+                    {
+                        Users = RetrieveAll(new QueryExpression("systemuser")
+                        {
+                            ColumnSet = new ColumnSet("fullname", "internalemailaddress"),
+                            NoLock = true
+                        }).Entities.Select(entity => new User
+                        {
+                            Id = entity.Id,
+                            Name = entity.GetAttributeValue<string>("fullname") ?? "(no name)",
+                            Email = entity.GetAttributeValue<string>("internalemailaddress")
+                        }).OrderBy(user => user.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+                        Solutions = RetrieveAll(new QueryExpression("solution")
+                        {
+                            ColumnSet = new ColumnSet("friendlyname", "uniquename", "ismanaged"),
+                            NoLock = true
+                        }).Entities.Select(entity => new Solution
+                        {
+                            Id = entity.Id,
+                            Name = entity.GetAttributeValue<string>("friendlyname") ?? entity.GetAttributeValue<string>("uniquename"),
+                            UniqueName = entity.GetAttributeValue<string>("uniquename"),
+                            IsActive = IsActiveSolution(
+                                entity.GetAttributeValue<string>("friendlyname"),
+                                entity.GetAttributeValue<string>("uniquename"))
+                        }).OrderByDescending(solution => solution.IsActive)
+                          .ThenBy(solution => solution.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
+                        SolutionComponents = RetrieveAll(new QueryExpression("solutioncomponent")
+                        {
+                            ColumnSet = new ColumnSet("objectid", "solutionid"),
+                            NoLock = true,
+                            Distinct = true,
+                            Criteria = { Conditions = { new ConditionExpression("componenttype", ConditionOperator.Equal, 1) } }
+                        }).Entities.Select(entity => new SolutionComponent
+                        {
+                            EntityId = entity.GetAttributeValue<Guid>("objectid"),
+                            SolutionId = entity.GetAttributeValue<EntityReference>("solutionid")?.Id ?? Guid.Empty
+                        }).ToList()
+                    };
+
+                    var metadataRequest = new RetrieveAllEntitiesRequest
+                    {
+                        EntityFilters = EntityFilters.Entity
+                    };
+                    var metadataResponse = (RetrieveAllEntitiesResponse)Service.Execute(metadataRequest);
+                    data.Entities = metadataResponse.EntityMetadata
+                        .Where(entity => entity.OwnershipType == OwnershipTypes.UserOwned)
+                        .ToList();
+                    args.Result = data;
+                },
+                PostWorkCallBack = args =>
+                {
+                    if (args.Error != null)
+                    {
+                        MessageBox.Show(args.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        return;
+                    }
+
+                    var data = args.Result as PluginData;
+                    if (data == null) return;
+                    Users = data.Users;
+                    Solutions = data.Solutions;
+                    SolutionComponents = data.SolutionComponents;
+                    Entities = data.Entities;
+
+                    var activeSolution = Solutions.FirstOrDefault(solution => solution.IsActive);
+                    if (activeSolution != null) activeSolution.IsSelected = true;
+                    selectUsersAndSolutions1.SetSolutions(Solutions);
+                    ApplyUserFilter();
+
+                    EntityItems.Clear();
+                    foreach (var metadata in Entities.Where(entity => entity.LogicalName != "interactionforemail"))
+                    {
+                        EntityItems.Add(new EntityRecord
+                        {
+                            CountRecords = true,
+                            Displayname = metadata.DisplayName?.UserLocalizedLabel?.Label ?? metadata.LogicalName,
+                            LogicalName = metadata.LogicalName,
+                            MetadataId = metadata.MetadataId,
+                            Visible = false
+                        });
+                    }
+                    UpdateEntityGridView();
+                }
+            });
         }
+
+        private EntityCollection RetrieveAll(QueryExpression query)
+        {
+            var results = new EntityCollection();
+            query.PageInfo = new PagingInfo { PageNumber = 1, Count = 5000 };
+            EntityCollection page;
+            do
+            {
+                page = Service.RetrieveMultiple(query);
+                results.Entities.AddRange(page.Entities);
+                if (page.MoreRecords)
+                {
+                    query.PageInfo.PageNumber++;
+                    query.PageInfo.PagingCookie = page.PagingCookie;
+                }
+            } while (page.MoreRecords);
+            return results;
+        }
+
+        private static bool IsActiveSolution(string friendlyName, string uniqueName)
+        {
+            return string.Equals(uniqueName, "active", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(friendlyName, "active", StringComparison.OrdinalIgnoreCase) ||
+                   string.Equals(friendlyName, "active solution", StringComparison.OrdinalIgnoreCase);
+        }
+
         private void MyPluginControl_Load(object sender, EventArgs e)
         {
-            // Loads or creates the settings for the plugin
             if (!SettingsManager.Instance.TryLoad(GetType(), out mySettings))
             {
                 mySettings = new Settings();
@@ -125,178 +240,10 @@ namespace DynamicTouch.RecordsByOwner
                 LogInfo("Settings found and loaded");
             }
         }
+
         private void tsbClose_Click(object sender, EventArgs e)
         {
             CloseTool();
-        }
-        private void GetSolutions()
-        {
-            WorkAsync(new WorkAsyncInfo
-            {
-                Message = "Getting solutions",
-                Work = (worker, args) =>
-                {
-                    QueryExpression q = new QueryExpression("solution")
-                    {
-                        ColumnSet = new ColumnSet("friendlyname"),
-                        NoLock = true,
-
-                    };
-                    q.AddOrder("friendlyname", OrderType.Ascending);
-
-                    args.Result = Service.RetrieveMultiple(q);
-                },
-                PostWorkCallBack = (args) =>
-                {
-                    if (args.Error != null)
-                    {
-                        MessageBox.Show(args.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                    var result = args.Result as EntityCollection;
-                    if (result != null)
-                    {
-
-                        Solutions = result.Entities.Select(s =>
-                            new Solution()
-                            {
-                                Id = s.Id,
-                                Name = s.GetAttributeValue<string>("friendlyname")
-                            }
-                        ).ToList();
-
-                    }
-                    selectUsersAndSolutions1.checkedListBoxSolutions.DataSource = Solutions;
-                    selectUsersAndSolutions1.checkedListBoxSolutions.DisplayMember = "Name";
-                    selectUsersAndSolutions1.checkedListBoxSolutions.Refresh();
-                }
-            });
-        }
-        private void GetUsers()
-        {
-            WorkAsync(new WorkAsyncInfo
-            {
-                Message = "Getting users",
-                Work = (worker, args) =>
-                    {
-                        QueryExpression q = new QueryExpression("systemuser")
-                        {
-                            ColumnSet  =new ColumnSet("fullname"),
-                            NoLock = true,
-                           
-                        };
-                        q.AddOrder("fullname", OrderType.Ascending);
-
-                        args.Result = Service.RetrieveMultiple(q);
-                },
-                PostWorkCallBack = (args) =>
-                {
-                    if (args.Error != null)
-                    {
-                        MessageBox.Show(args.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                    var result = args.Result as EntityCollection;
-                    if (result != null)
-                    {
-
-                        Users = result.Entities.Select(s =>                            
-                            new User()
-                            {
-                                Id = s.Id,
-                                Name = s.GetAttributeValue<string>("fullname")
-                            }                            
-                        ).ToList();
-
-                    }
-
-                    selectUsersAndSolutions1.checkedListBoxUsers.DataSource = Users;
-                    selectUsersAndSolutions1.checkedListBoxUsers.DisplayMember = "Name";
-                    selectUsersAndSolutions1.checkedListBoxUsers.Refresh();
-                }
-            });
-        }
-        private void GetEntities()
-        {
-            WorkAsync(new WorkAsyncInfo
-            {
-                Message = "Getting entities",
-                Work = (worker, args) =>
-                {
-                    RetrieveAllEntitiesRequest metaDataRequest = new RetrieveAllEntitiesRequest();
-                    RetrieveAllEntitiesResponse metaDataResponse = new RetrieveAllEntitiesResponse();
-                    metaDataRequest.EntityFilters = EntityFilters.Entity;
-                    args.Result = (RetrieveAllEntitiesResponse)Service.Execute(metaDataRequest);
-                },
-                PostWorkCallBack = (args) =>
-                {
-                    if (args.Error != null)
-                    {
-                        MessageBox.Show(args.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                    var result = args.Result as RetrieveAllEntitiesResponse;
-                    if (result != null)
-                    {
-                        
-                        Entities = result.EntityMetadata.ToList();
-                        EntityItems.Clear();
-                        Entities.Where(e => e.OwnershipType == OwnershipTypes.UserOwned).Select(e =>
-                                             new EntityRecord()
-                                             {
-                                                 CountRecords = true,
-                                                 Displayname = e?.DisplayName?.UserLocalizedLabel?.Label,
-                                                 LogicalName = e?.LogicalName,
-                                                 MetadataId = e.MetadataId,
-                                                 Status = "",
-                                                 Visible = false
-                                             }
-                                       ).ToList()
-                                       .ForEach(e =>
-                                       {
-                                           if(e.LogicalName != "interactionforemail")
-                                            EntityItems.Add(e);
-                                       });
-                        UpdateEntityGridView();
-                    }
-                }
-            });
-        }
-        private void GetSolutionsComponents()
-        {
-            //SolutionComponents?.Clear();
-            WorkAsync(new WorkAsyncInfo
-            {
-                Message = "Getting solutionscomponents",
-                Work = (worker, args) =>
-                {
-                    QueryExpression q = new QueryExpression("solutioncomponent")
-                    {
-                        ColumnSet = new ColumnSet("objectid", "solutionid"),
-                        NoLock = true,
-                        Distinct = true
-
-                    };
-                    q.Criteria.AddCondition("componenttype", ConditionOperator.Equal, 1);
-                    args.Result = Service.RetrieveMultiple(q);
-                },
-                PostWorkCallBack = (args) =>
-                {
-                    if (args.Error != null)
-                    {
-                        MessageBox.Show(args.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                    }
-                    var result = args.Result as EntityCollection;
-                    if (result != null)
-                    {
-
-                        SolutionComponents = result.Entities.Select(s =>
-                            new SolutionComponent()
-                            {
-                                EntityId = s.GetAttributeValue<Guid>("objectid"),
-                                SolutionId = s.GetAttributeValue<EntityReference>("solutionid").Id,
-                            }
-                         ).ToList();
-                    }
-                }
-            });
         }
 
         /// <summary>
@@ -360,15 +307,13 @@ namespace DynamicTouch.RecordsByOwner
                         },
                         Requests = new OrganizationRequestCollection()
                     };
-                    EntityItems.Where(en =>
-                        en.CountRecords == true &&
-                        en.CountStatus != CountStatus.Ready &&
-                        en.CountStatus != CountStatus.Error
-                        ).ToList().ForEach(en =>
-                        {
-                            req.Requests.AddRange(en.GetRequests());
-                        }
-                    );
+                    const int maxRequestsPerBatch = 1000;
+                    foreach (var entity in items)
+                    {
+                        var remaining = maxRequestsPerBatch - req.Requests.Count;
+                        if (remaining <= 0) break;
+                        req.Requests.AddRange(entity.GetRequests(remaining));
+                    }
                     args.Result = req;
                 },
                 PostWorkCallBack = (args) =>
@@ -415,23 +360,34 @@ namespace DynamicTouch.RecordsByOwner
                     if (args.Error != null)
                     {
                         MessageBox.Show(args.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                        foreach (var request in requests.Requests.OfType<RetrieveMultipleRequest>())
+                        {
+                            var query = request.Query as QueryExpression;
+                            var ownerCondition = query?.Criteria.Conditions.FirstOrDefault(condition => condition.AttributeName == "ownerid");
+                            if (query != null && ownerCondition?.Values.FirstOrDefault() is Guid userId)
+                            {
+                                EntityItems.FirstOrDefault(item => item.LogicalName == query.EntityName)?.SetError(userId);
+                            }
+                        }
+                        UpdateEntityGridView();
+                        return;
                     }
                     var result = args.Result as ExecuteMultipleResponse;
                     if (result != null)
                     {
 
-                        List<RetrieveMultipleResponse> lstResop = result.Responses.Where(s => s.Fault == null).Select(r => r.Response as RetrieveMultipleResponse).ToList();
-
-                        lstResop.ForEach(ls =>
+                        List<RetrieveMultipleResponse> lstResop = result.Responses
+                            .Where(response => response.Fault == null)
+                            .Select(response => response.Response as RetrieveMultipleResponse)
+                            .Where(response => response != null)
+                            .ToList();
+                        foreach (var entityItem in EntityItems)
                         {
-                            EntityItems.Where(w => w.LogicalName == ls.EntityCollection.EntityName ).ToList().ForEach(ei
-                            =>
-                            {
-                                ei.ProcessResponses(lstResop);
-                            }
-                          );
+                            var entityResponses = lstResop
+                                .Where(response => response.EntityCollection.EntityName == entityItem.LogicalName)
+                                .ToList();
+                            if (entityResponses.Count > 0) entityItem.ProcessResponses(entityResponses);
                         }
-                        );
                         
                         List<ExecuteMultipleResponseItem> lstError = result.Responses.Where(s => s.Fault != null).Select(r => r as ExecuteMultipleResponseItem).ToList();
                         lstError.ForEach(e =>

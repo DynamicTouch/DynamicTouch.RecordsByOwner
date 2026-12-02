@@ -124,12 +124,12 @@
                 UpdatePropertyChanged("Status");
         }
 
-        public List<OrganizationRequest> GetRequests()
+        public List<OrganizationRequest> GetRequests(int maximumRequests = 100)
         {
             var currentStatus = CountStatus;
 
             List<OrganizationRequest> returnValue = new List<OrganizationRequest>();
-            while (Requests.Count > 0 && Requests.Count < 100)
+            while (Requests.Count > 0 && returnValue.Count < maximumRequests)
             {
                 returnValue.Add(Requests.Dequeue());
             }
@@ -141,8 +141,12 @@
 
         internal void SetCounting(QueryExpression query)
         {
-            var userId = (Guid)query.Criteria.Conditions.FirstOrDefault().Values.First() ;
-            OwnerRecords.Records.Where(r => r.UserId == userId).FirstOrDefault().Status = CountStatus.Counting;
+            var condition = query.Criteria.Conditions.FirstOrDefault(c => c.AttributeName == "ownerid");
+            if (condition?.Values.FirstOrDefault() is Guid userId)
+            {
+                var owner = OwnerRecords.Records.FirstOrDefault(r => r.UserId == userId);
+                if (owner != null) owner.Status = CountStatus.Counting;
+            }
         }
     }
 }

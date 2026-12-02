@@ -12,7 +12,7 @@
     public class RecordByOwner
     {
 
-        public static int MAX_RECORDCOUNT = 5000;
+        public const int MAX_RECORDCOUNT = 5000;
 
 
         public RecordByOwner()      
@@ -46,7 +46,8 @@
 
         internal CountStatus ProcessResonse(List<RetrieveMultipleResponse> responses)
         {
-            var x = responses.Where(re => re.EntityCollection.Entities.FirstOrDefault()?.GetAttributeValue<EntityReference>("ownerid")?.Id == UserId).FirstOrDefault();
+            var x = responses.FirstOrDefault(re => re.EntityCollection.Entities.Any(entity =>
+                entity.GetAttributeValue<EntityReference>("ownerid")?.Id == UserId));
             if (x == null)
             {
                 MoreRecords = false;
@@ -67,7 +68,7 @@
 
         internal void QueueQuery(string logicalName, Queue<OrganizationRequest> requests)
         {
-            if ( IsSelected && MoreRecords && Status != CountStatus.Error)
+            if (IsSelected && MoreRecords && Status != CountStatus.Error && Status != CountStatus.Queued)
             {
                 if (Status == CountStatus.None)
                     Status = CountStatus.Queued;
