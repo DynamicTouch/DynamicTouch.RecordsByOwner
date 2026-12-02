@@ -275,6 +275,94 @@ namespace DynamicTouch.RecordsByOwner
             QueueRecords();
         }
 
+        private void tsbExportExcel_Click(object sender, EventArgs e)
+        {
+            var visibleEntities = EntityItems
+                .Where(entity => entity.Visible && entity.CountRecords)
+                .ToList();
+            if (visibleEntities.Count == 0)
+            {
+                MessageBox.Show("Select a solution and at least one entity before exporting.",
+                    "Export to Excel", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
+            }
+
+            using (var dialog = new SaveFileDialog
+            {
+                AddExtension = true,
+                DefaultExt = "xlsx",
+                FileName = "RecordsByOwner-" + DateTime.Now.ToString("yyyyMMdd-HHmm", System.Globalization.CultureInfo.InvariantCulture) + ".xlsx",
+                Filter = "Excel workbook (*.xlsx)|*.xlsx",
+                OverwritePrompt = true
+            })
+            {
+                if (dialog.ShowDialog(this) != DialogResult.OK) return;
+
+                try
+                {
+                    var selectedSolutions = Solutions.Where(solution => solution.IsSelected).ToList();
+                    var summaryRows = new List<IList<object>>
+                    {
+                        new object[] { "Solution(s)", "Entity", "Logical name", "Grid total count", "Selected owner count", "Status" }
+                    };
+                    var ownerRows = new List<IList<object>>
+                    {
+                        new object[] { "Solution(s)", "Entity", "Logical name", "Owner", "Email", "Count", "Status" }
+                    };
+
+                    foreach (var entity in visibleEntities)
+                    {
+                        var solutionNames = SolutionComponents
+                            .Where(component => entity.MetadataId.HasValue && component.EntityId == entity.MetadataId.Value)
+                            .Join(selectedSolutions, component => component.SolutionId, solution => solution.Id,
+                                (component, solution) => solution.Name)
+                            .Distinct()
+                            .OrderBy(name => name, StringComparer.CurrentCultureIgnoreCase)
+                            .ToList();
+                        var solutionsText = string.Join(", ", solutionNames);
+                        var selectedOwners = entity.OwnerRecords.Records
+                            .Where(owner => owner.IsSelected)
+                            .OrderBy(owner => owner.UserName, StringComparer.CurrentCultureIgnoreCase)
+                            .ToList();
+
+                        summaryRows.Add(new object[]
+                        {
+                            solutionsText,
+                            entity.Displayname ?? string.Empty,
+                            entity.LogicalName ?? string.Empty,
+                            entity.RecordCount,
+                            selectedOwners.Sum(owner => owner.Count),
+                            entity.Status
+                        });
+
+                        foreach (var owner in selectedOwners)
+                        {
+                            var user = Users.FirstOrDefault(candidate => candidate.Id == owner.UserId);
+                            ownerRows.Add(new object[]
+                            {
+                                solutionsText,
+                                entity.Displayname ?? string.Empty,
+                                entity.LogicalName ?? string.Empty,
+                                owner.UserName ?? string.Empty,
+                                user?.Email ?? string.Empty,
+                                owner.Count,
+                                owner.Status.ToString()
+                            });
+                        }
+                    }
+
+                    ExcelExporter.Export(dialog.FileName, summaryRows, ownerRows);
+                    MessageBox.Show("The Excel export was created successfully.",
+                        "Export to Excel", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                catch (Exception exception)
+                {
+                    MessageBox.Show("The Excel export could not be created." + Environment.NewLine + exception.Message,
+                        "Export to Excel", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                }
+            }
+        }
+
         
         private void QueueRecords()
         {

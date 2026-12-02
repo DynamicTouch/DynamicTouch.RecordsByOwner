@@ -6,6 +6,8 @@ Records By Owner counts records in user-owned Dataverse tables, grouped by owner
 
 The plugin uses the active XrmToolBox Dataverse connection. Select one or more users and solutions, choose the entities to count, and click **Count**. The user list can be searched by name or email address; user email addresses are shown in the list. The Active Solution is listed first and selected by default when it is available.
 
+Use **Export to Excel** to save the visible entity totals and selected owners to a two-sheet `.xlsx` workbook. The owner sheet includes user names, email addresses, record counts, and count status.
+
 ## Console application
 
 The console application uses interactive Microsoft Entra sign-in and the Dataverse URL supplied at startup.
