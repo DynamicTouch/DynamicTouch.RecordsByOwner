@@ -1,7 +1,9 @@
 ﻿
 using System;
+using System.Collections.Generic;
 using System.ComponentModel.Composition;
 using System.IO;
+using System.Linq;
 using System.Reflection;
 using XrmToolBox.Extensibility;
 using XrmToolBox.Extensibility.Interfaces;
@@ -25,12 +27,16 @@ namespace DynamicTouch.RecordsByOwner
             return new RecordCounterPluginControl();
         }
 
-        static RecordCounterPlugin()
+        /// <summary>
+        /// Constructor 
+        /// </summary>
+        public RecordCounterPlugin()
         {
+            AppDomain.CurrentDomain.AssemblyResolve -= AssemblyResolveEventHandler;
             AppDomain.CurrentDomain.AssemblyResolve += AssemblyResolveEventHandler;
         }
 
-        private static Assembly AssemblyResolveEventHandler(object sender, ResolveEventArgs args)
+        private Assembly AssemblyResolveEventHandler(object sender, ResolveEventArgs args)
         {
             var assemblyName = new AssemblyName(args.Name).Name;
             if (string.IsNullOrWhiteSpace(assemblyName)) return null;

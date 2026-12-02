@@ -176,6 +176,7 @@ public sealed class ConsoleRecordCounter
 
     private static List<UserChoice> SelectUsers(IReadOnlyList<UserChoice> users)
     {
+        if (users.Count == 0) return new List<UserChoice>();
         while (true)
         {
             Console.Write("Search users by name or email (Enter for all): ");
@@ -183,10 +184,15 @@ public sealed class ConsoleRecordCounter
             var filtered = string.IsNullOrEmpty(search) ? users : users.Where(user =>
                 user.Name.Contains(search, StringComparison.OrdinalIgnoreCase) ||
                 (user.Email?.Contains(search, StringComparison.OrdinalIgnoreCase) ?? false)).ToList();
+            if (filtered.Count == 0)
+            {
+                Console.WriteLine("No users matched that search.");
+                continue;
+            }
             var selected = SelectNumbers(filtered, user => string.IsNullOrWhiteSpace(user.Email)
                 ? user.Name
                 : $"{user.Name} <{user.Email}>", "users");
-            if (selected is not null) return selected;
+            if (selected.Count > 0) return selected;
         }
     }
 
@@ -241,3 +247,4 @@ public sealed class ConsoleRecordCounter
     private sealed record SolutionComponentChoice(Guid EntityId, Guid SolutionId);
     private sealed record CountResult(string EntityName, UserChoice User, int? Count, string? Error);
 }
+
