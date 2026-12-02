@@ -4,8 +4,8 @@ namespace DynamicTouch.RecordsByOwner
     {
         private System.ComponentModel.IContainer components = null;
         private System.Windows.Forms.SplitContainer splitContainer1;
-        private System.Windows.Forms.CheckedListBox checkedListBoxUsers;
-        private System.Windows.Forms.CheckedListBox checkedListBoxSolutions;
+        public System.Windows.Forms.CheckedListBox checkedListBoxUsers;
+        public System.Windows.Forms.CheckedListBox checkedListBoxSolutions;
         private System.Windows.Forms.TextBox textBoxUserSearch;
         private System.Windows.Forms.Label labelUsers;
         private System.Windows.Forms.Label labelSolutions;
@@ -83,7 +83,6 @@ namespace DynamicTouch.RecordsByOwner
             this.checkedListBoxSolutions.Name = "checkedListBoxSolutions";
             this.checkedListBoxSolutions.Size = new System.Drawing.Size(502, 165);
             this.checkedListBoxSolutions.TabIndex = 1;
-            this.checkedListBoxSolutions.ItemCheck += new System.Windows.Forms.ItemCheckEventHandler(this.checkedListBoxSolutions_ItemCheck);
             //
             // labelSolutions
             //
