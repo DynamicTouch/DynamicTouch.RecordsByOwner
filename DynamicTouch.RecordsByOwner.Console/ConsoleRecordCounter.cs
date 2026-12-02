@@ -192,7 +192,7 @@ public sealed class ConsoleRecordCounter
             var selected = SelectNumbers(filtered, user => string.IsNullOrWhiteSpace(user.Email)
                 ? user.Name
                 : $"{user.Name} <{user.Email}>", "users");
-            if (selected.Count > 0) return selected;
+            if (selected is { Count: > 0 }) return selected;
         }
     }
 

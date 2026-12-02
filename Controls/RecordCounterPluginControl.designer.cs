@@ -251,13 +251,6 @@ namespace DynamicTouch.RecordsByOwner
         private SelectUsersAndSolutions selectUsersAndSolutions1;
         private System.Windows.Forms.DataGridView dataGridView1;
         private BindingList<EntityRecord> EntityItems { get; set; }
-        private System.Windows.Forms.DataGridViewCheckBoxColumn dataGridViewCheckBoxColumn1;
-        private System.Windows.Forms.DataGridViewTextBoxColumn dataGridViewTextBoxColumn4;
-        private System.Windows.Forms.DataGridViewCheckBoxColumn countRecordsDataGridViewCheckBoxColumn;
-        private System.Windows.Forms.DataGridViewTextBoxColumn dataGridViewTextBoxColumn5;
-        private System.Windows.Forms.DataGridViewTextBoxColumn dataGridViewTextBoxColumn6;
-        private System.Windows.Forms.DataGridViewTextBoxColumn statusDataGridViewTextBoxColumn;
-        private System.Windows.Forms.DataGridViewTextBoxColumn recordCountDataGridViewTextBoxColumn;
         private System.Windows.Forms.BindingSource entityRecordBindingSource;
         private System.Windows.Forms.DataGridViewTextBoxColumn metadataIdDataGridViewTextBoxColumn;
         private System.Windows.Forms.DataGridViewCheckBoxColumn visibleDataGridViewCheckBoxColumn;
