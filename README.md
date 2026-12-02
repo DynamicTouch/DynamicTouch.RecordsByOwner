@@ -13,10 +13,10 @@ Use **Export to Excel** to save the visible entity totals and selected owners to
 The console application uses interactive Microsoft Entra sign-in and the Dataverse URL supplied at startup.
 
 ```powershell
-dotnet run --project .\DynamicTouch.RecordsByOwner.Console -- --dataverse-url https://contoso.crm.dynamics.com --tenant-id organizations
+dotnet run --project .\DynamicTouch.RecordsByOwner -- --dataverse-url https://contoso.crm.dynamics.com --tenant-id organizations
 ```
 
-The app prompts for a solution, users, and entities. Use `*` to select every item in a list. User search accepts a name or email substring.
+The console and plugin use the same shared Dataverse catalog and counting worker. The app prompts for a solution, users, and entities. Use `*` to select every item in a list. User search accepts a name or email substring.
 
 ## Build
 

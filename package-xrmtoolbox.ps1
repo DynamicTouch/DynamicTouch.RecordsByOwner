@@ -6,12 +6,13 @@ param(
 
 $ErrorActionPreference = "Stop"
 $repoRoot = $PSScriptRoot
-$pluginProject = Join-Path $repoRoot "DynamicTouch.RecordsByOwner.XrmToolBox.csproj"
-$nuspecPath = Join-Path $repoRoot "DynamicTouch.RecordsByOwner.XrmToolBox.nuspec"
-$buildOutput = Join-Path $repoRoot "bin\$Configuration\net48"
+$pluginProject = Join-Path $repoRoot "DynamicTouch.RecordsByOwner.XrmToolBox\DynamicTouch.RecordsByOwner.XrmToolBox.csproj"
+$nuspecPath = Join-Path $repoRoot "DynamicTouch.RecordsByOwner.XrmToolBox\DynamicTouch.RecordsByOwner.XrmToolBox.nuspec"
+$buildOutput = Join-Path $repoRoot "DynamicTouch.RecordsByOwner.XrmToolBox\bin\$Configuration\net48"
 $artifactDirectory = Join-Path $repoRoot "artifacts"
 $stageDirectory = Join-Path $artifactDirectory "xrmtoolbox-package"
 $pluginDirectory = Join-Path $stageDirectory "Plugins"
+$dependencyDirectory = Join-Path $pluginDirectory "DynamicTouch.RecordsByOwner.XrmToolBox"
 
 dotnet restore $pluginProject
 if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed." }
@@ -27,6 +28,8 @@ if (-not (Test-Path (Join-Path $repoRoot "LICENSE"))) { throw "License file not 
 if (Test-Path $stageDirectory) { Remove-Item $stageDirectory -Recurse -Force }
 New-Item $pluginDirectory -ItemType Directory -Force | Out-Null
 Copy-Item $pluginAssembly $pluginDirectory
+New-Item $dependencyDirectory -ItemType Directory -Force | Out-Null
+Copy-Item (Join-Path $buildOutput "DynamicTouch.RecordsByOwner.dll") $dependencyDirectory
 Copy-Item (Join-Path $repoRoot "assets\records-by-owner.png") (Join-Path $stageDirectory "icon.png")
 Copy-Item (Join-Path $repoRoot "LICENSE") (Join-Path $stageDirectory "LICENSE")
 

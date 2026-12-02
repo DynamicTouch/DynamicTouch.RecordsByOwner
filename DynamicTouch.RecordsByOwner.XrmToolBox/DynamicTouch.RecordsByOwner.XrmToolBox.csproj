@@ -20,7 +20,7 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Compile Remove="DynamicTouch.RecordsByOwner.Console\**\*.cs" />
+    <ProjectReference Include="..\DynamicTouch.RecordsByOwner\DynamicTouch.RecordsByOwner.csproj" />
   </ItemGroup>
 
   <ItemGroup>

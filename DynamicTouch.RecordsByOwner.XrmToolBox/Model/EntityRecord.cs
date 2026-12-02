@@ -66,6 +66,12 @@
             catch (Exception)
             { }
         }
+        public void RefreshCountState()
+        {
+            UpdatePropertyChanged("RecordCount");
+            UpdatePropertyChanged("OwnerRecords");
+            UpdatePropertyChanged("Status");
+        }
         private Queue<OrganizationRequest> Requests { get; set; }
         public void AddOwner(RecordByOwner recordByOwner, bool selected, bool bulk)
         {

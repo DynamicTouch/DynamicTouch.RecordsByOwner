@@ -1,6 +1,6 @@
 using Azure.Core;
 using Azure.Identity;
-using DynamicTouch.RecordsByOwner.ConsoleApp;
+using DynamicTouch.RecordsByOwner;
 using Microsoft.PowerPlatform.Dataverse.Client;
 
 var tenantId = ReadArgument(args, "--tenant-id") ?? "organizations";

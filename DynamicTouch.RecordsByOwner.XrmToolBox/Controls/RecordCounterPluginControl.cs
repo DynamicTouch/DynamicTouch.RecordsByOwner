@@ -1,6 +1,5 @@
 ﻿using McTools.Xrm.Connection;
 using Microsoft.Xrm.Sdk;
-using Microsoft.Xrm.Sdk.Messages;
 using Microsoft.Xrm.Sdk.Metadata;
 using Microsoft.Xrm.Sdk.Query;
 using System;
@@ -23,14 +22,6 @@ namespace DynamicTouch.RecordsByOwner
         private List<Solution> Solutions;
         private List<SolutionComponent> SolutionComponents;
         private List<EntityMetadata> Entities;
-
-        private sealed class PluginData
-        {
-            public List<User> Users { get; set; }
-            public List<Solution> Solutions { get; set; }
-            public List<SolutionComponent> SolutionComponents { get; set; }
-            public List<EntityMetadata> Entities { get; set; }
-        }
 
         public RecordCounterPluginControl()
         {
@@ -117,54 +108,7 @@ namespace DynamicTouch.RecordsByOwner
                 Message = "Loading users, solutions and entity metadata",
                 Work = (worker, args) =>
                 {
-                    var data = new PluginData
-                    {
-                        Users = RetrieveAll(new QueryExpression("systemuser")
-                        {
-                            ColumnSet = new ColumnSet("fullname", "internalemailaddress"),
-                            NoLock = true
-                        }).Entities.Select(entity => new User
-                        {
-                            Id = entity.Id,
-                            Name = entity.GetAttributeValue<string>("fullname") ?? "(no name)",
-                            Email = entity.GetAttributeValue<string>("internalemailaddress")
-                        }).OrderBy(user => user.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
-                        Solutions = RetrieveAll(new QueryExpression("solution")
-                        {
-                            ColumnSet = new ColumnSet("friendlyname", "uniquename", "ismanaged"),
-                            NoLock = true
-                        }).Entities.Select(entity => new Solution
-                        {
-                            Id = entity.Id,
-                            Name = entity.GetAttributeValue<string>("friendlyname") ?? entity.GetAttributeValue<string>("uniquename"),
-                            UniqueName = entity.GetAttributeValue<string>("uniquename"),
-                            IsActive = IsActiveSolution(
-                                entity.GetAttributeValue<string>("friendlyname"),
-                                entity.GetAttributeValue<string>("uniquename"))
-                        }).OrderByDescending(solution => solution.IsActive)
-                          .ThenBy(solution => solution.Name, StringComparer.CurrentCultureIgnoreCase).ToList(),
-                        SolutionComponents = RetrieveAll(new QueryExpression("solutioncomponent")
-                        {
-                            ColumnSet = new ColumnSet("objectid", "solutionid"),
-                            NoLock = true,
-                            Distinct = true,
-                            Criteria = { Conditions = { new ConditionExpression("componenttype", ConditionOperator.Equal, 1) } }
-                        }).Entities.Select(entity => new SolutionComponent
-                        {
-                            EntityId = entity.GetAttributeValue<Guid>("objectid"),
-                            SolutionId = entity.GetAttributeValue<EntityReference>("solutionid")?.Id ?? Guid.Empty
-                        }).ToList()
-                    };
-
-                    var metadataRequest = new RetrieveAllEntitiesRequest
-                    {
-                        EntityFilters = EntityFilters.Entity
-                    };
-                    var metadataResponse = (RetrieveAllEntitiesResponse)Service.Execute(metadataRequest);
-                    data.Entities = metadataResponse.EntityMetadata
-                        .Where(entity => entity.OwnershipType == OwnershipTypes.UserOwned)
-                        .ToList();
-                    args.Result = data;
+                    args.Result = RecordsByOwnerCatalog.Load(Service);
                 },
                 PostWorkCallBack = args =>
                 {
@@ -174,7 +118,7 @@ namespace DynamicTouch.RecordsByOwner
                         return;
                     }
 
-                    var data = args.Result as PluginData;
+                    var data = args.Result as RecordsByOwnerCatalog;
                     if (data == null) return;
                     Users = data.Users;
                     Solutions = data.Solutions;
@@ -201,31 +145,6 @@ namespace DynamicTouch.RecordsByOwner
                     UpdateEntityGridView();
                 }
             });
-        }
-
-        private EntityCollection RetrieveAll(QueryExpression query)
-        {
-            var results = new EntityCollection();
-            query.PageInfo = new PagingInfo { PageNumber = 1, Count = 5000 };
-            EntityCollection page;
-            do
-            {
-                page = Service.RetrieveMultiple(query);
-                results.Entities.AddRange(page.Entities);
-                if (page.MoreRecords)
-                {
-                    query.PageInfo.PageNumber++;
-                    query.PageInfo.PagingCookie = page.PagingCookie;
-                }
-            } while (page.MoreRecords);
-            return results;
-        }
-
-        private static bool IsActiveSolution(string friendlyName, string uniqueName)
-        {
-            return string.Equals(uniqueName, "active", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(friendlyName, "active", StringComparison.OrdinalIgnoreCase) ||
-                   string.Equals(friendlyName, "active solution", StringComparison.OrdinalIgnoreCase);
         }
 
         private void MyPluginControl_Load(object sender, EventArgs e)
@@ -366,130 +285,48 @@ namespace DynamicTouch.RecordsByOwner
         
         private void QueueRecords()
         {
-            WorkAsync(new WorkAsyncInfo
+            var entities = EntityItems.Where(entity => entity.Visible && entity.CountRecords).ToList();
+            var selectedUsers = Users.Where(user => user.IsSelected).ToList();
+            if (entities.Count == 0 || selectedUsers.Count == 0)
             {
-                Message = "Queuing records",
-                Work = (worker, args) =>
-                {
-                    var items = EntityItems.Where(en =>
-                                            en.CountRecords == true
-                                            && en.CountStatus != CountStatus.Ready
-                                            && en.CountStatus != CountStatus.Error
-                                            && en.Visible == true).ToList();
-                    if (items.Count == 0)
-                        return;
-
-                    items.ForEach(en =>
-                    {
-                        en.QueueQueries(true);
-                    }
-                    );
-                    
-                    
-                    ExecuteMultipleRequest req = new ExecuteMultipleRequest()
-                    {
-                        Settings = new ExecuteMultipleSettings()
-                        {
-                            ContinueOnError = true,
-                            ReturnResponses = true
-                        },
-                        Requests = new OrganizationRequestCollection()
-                    };
-                    const int maxRequestsPerBatch = 1000;
-                    foreach (var entity in items)
-                    {
-                        var remaining = maxRequestsPerBatch - req.Requests.Count;
-                        if (remaining <= 0) break;
-                        req.Requests.AddRange(entity.GetRequests(remaining));
-                    }
-                    args.Result = req;
-                },
-                PostWorkCallBack = (args) =>
-                {
-                    UpdateEntityGridView();
-
-
-                    var result = args.Result as ExecuteMultipleRequest;
-
-                    if (result != null && result.Requests.Count > 0)
-                    {
-                        ProcessCount(result);
-                    }
-                    else
-                        UpdateEntityGridView();
-                }
+                MessageBox.Show("Select at least one entity and one owner before counting.", "Count records", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                return;
             }
-            ); 
-
-
-        }
-
-
-        private void ProcessCount(ExecuteMultipleRequest requests)
-        {
-            foreach (var f in requests.Requests)
-            {
-                QueryExpression query = (QueryExpression)((RetrieveMultipleRequest)f).Query;
-                var x = EntityItems.Where(e => e.LogicalName == query.EntityName).FirstOrDefault();
-                x.SetCounting(query);
-            }
-
-            UpdateEntityGridView();
 
             WorkAsync(new WorkAsyncInfo
             {
                 Message = "Counting records",
-                Work = (worker, args) =>
-                {
-                    args.Result = Service.Execute(requests);
-                },
-                PostWorkCallBack = (args) =>
+                Work = (worker, args) => args.Result = new RecordsByOwnerWorker(Service).Count(
+                    entities.Select(item => Entities.First(metadata => metadata.LogicalName == item.LogicalName)),
+                    selectedUsers),
+                PostWorkCallBack = args =>
                 {
                     if (args.Error != null)
                     {
                         MessageBox.Show(args.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        foreach (var request in requests.Requests.OfType<RetrieveMultipleRequest>())
-                        {
-                            var query = request.Query as QueryExpression;
-                            var ownerCondition = query?.Criteria.Conditions.FirstOrDefault(condition => condition.AttributeName == "ownerid");
-                            if (query != null && ownerCondition?.Values.FirstOrDefault() is Guid userId)
-                            {
-                                EntityItems.FirstOrDefault(item => item.LogicalName == query.EntityName)?.SetError(userId);
-                            }
-                        }
-                        UpdateEntityGridView();
                         return;
                     }
-                    var result = args.Result as ExecuteMultipleResponse;
-                    if (result != null)
-                    {
 
-                        List<RetrieveMultipleResponse> lstResop = result.Responses
-                            .Where(response => response.Fault == null)
-                            .Select(response => response.Response as RetrieveMultipleResponse)
-                            .Where(response => response != null)
-                            .ToList();
-                        foreach (var entityItem in EntityItems)
+                    var results = args.Result as IReadOnlyList<RecordCountResult>;
+                    if (results == null) return;
+                    foreach (var result in results)
+                    {
+                        var entity = EntityItems.FirstOrDefault(item => item.LogicalName == result.Entity.LogicalName);
+                        if (entity == null) continue;
+                        var owner = entity.OwnerRecords.Records.FirstOrDefault(item => item.UserId == result.User.Id);
+                        if (owner == null)
                         {
-                            var entityResponses = lstResop
-                                .Where(response => response.EntityCollection.EntityName == entityItem.LogicalName)
-                                .ToList();
-                            if (entityResponses.Count > 0) entityItem.ProcessResponses(entityResponses);
+                            owner = new RecordByOwner { UserId = result.User.Id, UserName = result.User.Name, EntityId = entity.MetadataId, IsSelected = true };
+                            entity.OwnerRecords.Records.Add(owner);
                         }
-                        
-                        List<ExecuteMultipleResponseItem> lstError = result.Responses.Where(s => s.Fault != null).Select(r => r as ExecuteMultipleResponseItem).ToList();
-                        lstError.ForEach(e =>
-                        {
-                            var reque = requests.Requests[e.RequestIndex] as RetrieveMultipleRequest;
-                            QueryExpression qe = (QueryExpression)reque.Query;
-                            Guid userId = (Guid)qe.Criteria.Conditions.ToList().First().Values[0];
-                            EntityItems.Where(ent => ent.LogicalName == qe.EntityName).First().SetError(userId);
-                        }
-                        );
-                        QueueRecords();
+                        owner.Count = result.Count;
+                        owner.Status = result.Error == null ? CountStatus.Ready : CountStatus.Error;
                     }
+                    foreach (var entity in entities) entity.RefreshCountState();
+                    UpdateEntityGridView();
                 }
             });
         }
+
     }
 }
