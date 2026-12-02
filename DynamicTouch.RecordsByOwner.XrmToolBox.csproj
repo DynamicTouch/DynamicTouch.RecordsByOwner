@@ -19,6 +19,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <Compile Remove="DynamicTouch.RecordsByOwner.Console\**\*.cs" />
+  </ItemGroup>
+
+  <ItemGroup>
     <PackageReference Include="MscrmTools.Xrm.Connection" Version="1.2025.9.64" ExcludeAssets="runtime" />
     <PackageReference Include="XrmToolBoxPackage" Version="1.2025.10.74" ExcludeAssets="runtime" />
   </ItemGroup>
