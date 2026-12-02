@@ -7,10 +7,10 @@ namespace DynamicTouch.RecordsByOwner;
 
 public sealed class RecordsByOwnerCatalog
 {
-    public List<User> Users { get; init; } = new();
-    public List<Solution> Solutions { get; init; } = new();
-    public List<SolutionComponent> SolutionComponents { get; init; } = new();
-    public List<EntityMetadata> Entities { get; init; } = new();
+    public List<User> Users { get; set; } = new();
+    public List<Solution> Solutions { get; set; } = new();
+    public List<SolutionComponent> SolutionComponents { get; set; } = new();
+    public List<EntityMetadata> Entities { get; set; } = new();
 
     public static RecordsByOwnerCatalog Load(IOrganizationService service)
     {
