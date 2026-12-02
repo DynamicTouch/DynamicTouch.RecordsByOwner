@@ -247,4 +247,3 @@ public sealed class ConsoleRecordCounter
     private sealed record SolutionComponentChoice(Guid EntityId, Guid SolutionId);
     private sealed record CountResult(string EntityName, UserChoice User, int? Count, string? Error);
 }
-
