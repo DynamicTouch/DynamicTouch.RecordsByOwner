@@ -27,7 +27,7 @@ public sealed class RecordsByOwnerWorker
         var total = entityList.Count * userList.Count;
         var states = entityList.SelectMany(entity => userList.Select(user => new CountState(entity, user))).ToList();
         var pending = states.ToList();
-        var batchSize = batchCompleted == null ? 1000 : 100;
+        var batchSize = batchCompleted == null ? 1000 : 5;
         while (pending.Count > 0)
         {
             var batchStates = pending.Take(batchSize).ToList();
@@ -82,6 +82,7 @@ public sealed class RecordsByOwnerWorker
 
             progress?.Invoke(states.Count(state => state.Done), total);
             batchCompleted?.Invoke(batchStates.Select(ToResult).ToList());
+            if (batchCompleted != null) batchSize = 20;
         }
         return states.Select(ToResult).ToList();
     }

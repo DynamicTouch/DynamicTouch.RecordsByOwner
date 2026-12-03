@@ -6,6 +6,7 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
+using System.Diagnostics;
 using System.Linq;
 using System.Windows.Forms;
 using XrmToolBox.Extensibility;
@@ -23,10 +24,51 @@ namespace DynamicTouch.RecordsByOwner
         private List<EntityMetadata> Entities;
         private DataGridViewColumn sortColumn;
         private bool sortDescending = true;
+        private readonly RecordDetailsControl recordDetails = new RecordDetailsControl();
+        private readonly SplitContainer detailsSplit = new SplitContainer
+        {
+            Dock = DockStyle.Fill,
+            Orientation = Orientation.Horizontal,
+            Size = new System.Drawing.Size(600, 450),
+            SplitterDistance = 205,
+            Panel2Collapsed = true
+        };
+        private EntityRecord detailEntity;
+        private string organizationUrl;
+        private readonly Panel countProgressStrip = new Panel
+        {
+            Dock = DockStyle.Top,
+            Padding = new Padding(6, 4, 6, 4),
+            Visible = false
+        };
+        private readonly ProgressBar countProgressBar = new ProgressBar
+        {
+            Dock = DockStyle.Left, Width = 320, MarqueeAnimationSpeed = 25, AccessibleName = "Count progress"
+        };
+        private readonly System.Windows.Forms.Label countProgressLabel = new System.Windows.Forms.Label
+        {
+            Dock = DockStyle.Fill, Padding = new Padding(8, 0, 0, 0),
+            TextAlign = System.Drawing.ContentAlignment.MiddleLeft, AutoEllipsis = true
+        };
 
         public RecordCounterPluginControl()
         {
             InitializeComponent();
+            splitContainer1.Panel2.Controls.Add(detailsSplit);
+            detailsSplit.Panel1.Controls.Add(dataGridView1);
+            countProgressStrip.Height = Font.Height + 14;
+            countProgressStrip.Controls.Add(countProgressLabel);
+            countProgressStrip.Controls.Add(countProgressBar);
+            countProgressStrip.SizeChanged += (_, __) =>
+                countProgressBar.Width = Math.Min(320, Math.Max(0, countProgressStrip.ClientSize.Width * 45 / 100));
+            detailsSplit.Panel1.Controls.Add(countProgressStrip);
+            detailsSplit.Panel2.Controls.Add(recordDetails);
+            dataGridView1.CellClick += (_, args) =>
+            {
+                if (args.RowIndex < 0 || !(dataGridView1.Rows[args.RowIndex].DataBoundItem is EntityRecord entity)) return;
+                detailEntity = entity;
+                RefreshRecordDetails();
+            };
 
             Entities = new List<EntityMetadata>();
             EntityItems = new BindingList<EntityRecord>();
@@ -116,6 +158,29 @@ namespace DynamicTouch.RecordsByOwner
             );
 
             RefreshGridOrder();
+            RefreshRecordDetails();
+        }
+
+        private void RefreshRecordDetails()
+        {
+            if (detailEntity == null) return;
+            if (!detailEntity.Visible || !EntityItems.Contains(detailEntity))
+            {
+                CloseRecordDetails();
+                return;
+            }
+
+            var table = Entities.FirstOrDefault(entity => entity.LogicalName == detailEntity.LogicalName);
+            if (table == null || Service == null) return;
+            detailsSplit.Panel2Collapsed = false;
+            recordDetails.ShowTable(Service, organizationUrl, table, Users.Where(user => user.IsSelected).ToArray());
+        }
+
+        private void CloseRecordDetails()
+        {
+            detailEntity = null;
+            detailsSplit.Panel2Collapsed = true;
+            recordDetails.ResetDetails();
         }
 
         private void SortGridByColumn(object sender, DataGridViewCellMouseEventArgs e)
@@ -234,6 +299,9 @@ namespace DynamicTouch.RecordsByOwner
         public override void UpdateConnection(IOrganizationService newService, ConnectionDetail detail, string actionName, object parameter)
         {
             base.UpdateConnection(newService, detail, actionName, parameter);
+            countProgressStrip.Visible = false;
+            CloseRecordDetails();
+            organizationUrl = detail?.WebApplicationUrl;
             if (mySettings != null && detail != null)
             {
                 mySettings.LastUsedOrganizationWebappUrl = detail.WebApplicationUrl;
@@ -356,33 +424,33 @@ namespace DynamicTouch.RecordsByOwner
             tsbExportExcel.Enabled = false;
             var total = metadata.Count * selectedUsers.Count;
             var completed = 0;
+            var completedBatches = 0;
+            var gridOrderDirty = false;
+            var clock = Stopwatch.StartNew();
+            var lastProgressSecond = 0L;
+            var progressTimer = new Timer(components) { Interval = 250 };
+            progressTimer.Tick += (_, __) =>
+            {
+                if (IsDisposed || Service != service || Solutions != solutions) return;
+                var elapsedSecond = clock.ElapsedMilliseconds / 1000;
+                if (elapsedSecond == lastProgressSecond) return;
+                lastProgressSecond = elapsedSecond;
+                UpdateGridProgress();
+                if (gridOrderDirty && sortColumn == dataGridViewTextBoxColumn2) RefreshGridOrder();
+                gridOrderDirty = false;
+            };
 
             var runOwners = new Dictionary<EntityRecord, Dictionary<Guid, RecordByOwner>>();
             try
             {
-                foreach (var entity in entities)
-                {
-                    var owners = new Dictionary<Guid, RecordByOwner>();
-                    runOwners.Add(entity, owners);
-                    foreach (var user in selectedUsers)
-                    {
-                        var owner = entity.OwnerRecords.Records.FirstOrDefault(item => item.UserId == user.Id);
-                        if (owner == null)
-                        {
-                            owner = new RecordByOwner { UserId = user.Id, UserName = user.Name, EntityId = entity.MetadataId, IsSelected = true };
-                            entity.OwnerRecords.Records.Add(owner);
-                        }
-                        owner.Count = 0;
-                        owner.Status = CountStatus.Counting;
-                        owners.Add(user.Id, owner);
-                    }
-                    entity.RefreshCountState();
-                }
-                RefreshGridOrder();
+                countProgressBar.Value = 0;
+                countProgressBar.Style = ProgressBarStyle.Marquee;
+                UpdateGridProgress();
+                countProgressStrip.Visible = true;
 
                 WorkAsync(new WorkAsyncInfo
                 {
-                    Message = $"Counting records · 0 / {total:N0}",
+                    Message = "Counting records…",
                     Work = (worker, args) => new RecordsByOwnerWorker(service).Count(
                         metadata, selectedUsers, batchCompleted: batch => worker.ReportProgress(0, batch)),
                     ProgressChanged = args =>
@@ -394,19 +462,36 @@ namespace DynamicTouch.RecordsByOwner
                         foreach (var result in batch)
                         {
                             var entity = entityByName[result.Entity.LogicalName];
-                            var owner = runOwners[entity][result.User.Id];
+                            if (!runOwners.TryGetValue(entity, out var owners))
+                                runOwners[entity] = owners = new Dictionary<Guid, RecordByOwner>();
+                            if (!owners.TryGetValue(result.User.Id, out var owner))
+                            {
+                                owner = entity.OwnerRecords.Records.FirstOrDefault(item => item.UserId == result.User.Id);
+                                if (owner == null)
+                                {
+                                    owner = new RecordByOwner
+                                    {
+                                        UserId = result.User.Id, UserName = result.User.Name,
+                                        EntityId = entity.MetadataId, IsSelected = true
+                                    };
+                                    entity.OwnerRecords.Records.Add(owner);
+                                }
+                                owners.Add(result.User.Id, owner);
+                            }
                             owner.Count = result.Count;
                             owner.Status = result.Error != null ? CountStatus.Error
                                 : result.IsComplete ? CountStatus.Ready : CountStatus.Counting;
                             if (result.IsComplete) completed++;
                             changed.Add(entity);
                         }
+                        completedBatches++;
+                        UpdateGridProgress();
                         foreach (var entity in changed) entity.RefreshCountState();
-                        SetWorkingMessage($"Counting records · {completed:N0} / {total:N0}");
-                        if (sortColumn == dataGridViewTextBoxColumn2) RefreshGridOrder();
+                        gridOrderDirty = true;
                     },
                     PostWorkCallBack = args => FinishCount(args.Error)
                 });
+                progressTimer.Start();
             }
             catch (Exception exception)
             {
@@ -415,10 +500,16 @@ namespace DynamicTouch.RecordsByOwner
 
             void FinishCount(Exception exception)
             {
+                progressTimer.Dispose();
+                clock.Stop();
                 if (IsDisposed) return;
                 toolStripButton2.Enabled = true;
                 tsbExportExcel.Enabled = true;
-                if (exception == null || Service != service || Solutions != solutions) return;
+                countProgressStrip.Visible = false;
+                if (Service != service || Solutions != solutions) return;
+
+                if (gridOrderDirty && sortColumn == dataGridViewTextBoxColumn2) RefreshGridOrder();
+                if (exception == null) return;
 
                 foreach (var entry in runOwners)
                 {
@@ -427,6 +518,19 @@ namespace DynamicTouch.RecordsByOwner
                     entry.Key.RefreshCountState();
                 }
                 MessageBox.Show(exception.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+
+            int ProgressPercent() => (int)(100L * completed / total);
+
+            void UpdateGridProgress()
+            {
+                if (completed > 0 && countProgressBar.Style != ProgressBarStyle.Continuous)
+                    countProgressBar.Style = ProgressBarStyle.Continuous;
+                countProgressBar.Value = ProgressPercent();
+                countProgressLabel.Text = completedBatches == 0
+                    ? $"Waiting for first batch · {clock.Elapsed:hh\\:mm\\:ss}"
+                    : $"{completed:N0} / {total:N0} counts · Batch {completedBatches:N0} · {clock.Elapsed:hh\\:mm\\:ss}";
+                countProgressLabel.Update();
             }
         }
 

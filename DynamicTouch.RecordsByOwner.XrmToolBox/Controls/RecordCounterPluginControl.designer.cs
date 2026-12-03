@@ -78,7 +78,8 @@ namespace DynamicTouch.RecordsByOwner
             this.toolStripButton2.ImageTransparentColor = System.Drawing.Color.Magenta;
             this.toolStripButton2.Name = "toolStripButton2";
             this.toolStripButton2.Size = new System.Drawing.Size(52, 28);
-            this.toolStripButton2.Text = "Count";
+            this.toolStripButton2.Text = "▥ Count";
+            this.toolStripButton2.AccessibleName = "Count";
             this.toolStripButton2.Click += new System.EventHandler(this.toolStripButton2_Click);
             //
             // tsbExportExcel
@@ -86,7 +87,8 @@ namespace DynamicTouch.RecordsByOwner
             this.tsbExportExcel.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
             this.tsbExportExcel.Name = "tsbExportExcel";
             this.tsbExportExcel.Size = new System.Drawing.Size(104, 28);
-            this.tsbExportExcel.Text = "Export to Excel";
+            this.tsbExportExcel.Text = "▦ Export to Excel";
+            this.tsbExportExcel.AccessibleName = "Export to Excel";
             this.tsbExportExcel.Click += new System.EventHandler(this.tsbExportExcel_Click);
             //
             // tsbClose
@@ -94,7 +96,8 @@ namespace DynamicTouch.RecordsByOwner
             this.tsbClose.DisplayStyle = System.Windows.Forms.ToolStripItemDisplayStyle.Text;
             this.tsbClose.Name = "tsbClose";
             this.tsbClose.Size = new System.Drawing.Size(107, 28);
-            this.tsbClose.Text = "Close this tool";
+            this.tsbClose.Text = "× Close this tool";
+            this.tsbClose.AccessibleName = "Close this tool";
             this.tsbClose.Click += new System.EventHandler(this.tsbClose_Click);
             //
             // splitContainer1
@@ -122,7 +125,8 @@ namespace DynamicTouch.RecordsByOwner
             this.dataGridView1.AllowUserToResizeRows = false;
             this.dataGridView1.AutoGenerateColumns = false;
             this.dataGridView1.AutoSizeColumnsMode = System.Windows.Forms.DataGridViewAutoSizeColumnsMode.AllCells;
-            this.dataGridView1.AutoSizeRowsMode = System.Windows.Forms.DataGridViewAutoSizeRowsMode.AllCells;
+            this.dataGridView1.AutoSizeRowsMode = System.Windows.Forms.DataGridViewAutoSizeRowsMode.DisplayedCells;
+            this.dataGridView1.BackgroundColor = System.Drawing.SystemColors.Window;
             this.dataGridView1.ColumnHeadersHeightSizeMode = System.Windows.Forms.DataGridViewColumnHeadersHeightSizeMode.AutoSize;
             this.dataGridView1.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.metadataIdDataGridViewTextBoxColumn,
@@ -221,7 +225,7 @@ namespace DynamicTouch.RecordsByOwner
             //
             // ownerRecordsDataGridViewTextBoxColumn
             //
-            this.ownerRecordsDataGridViewTextBoxColumn.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
+            this.ownerRecordsDataGridViewTextBoxColumn.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             this.ownerRecordsDataGridViewTextBoxColumn.DataPropertyName = "OwnerRecords";
             dataGridViewCellStyle1.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
             this.ownerRecordsDataGridViewTextBoxColumn.DefaultCellStyle = dataGridViewCellStyle1;

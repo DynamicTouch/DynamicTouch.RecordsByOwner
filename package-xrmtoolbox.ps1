@@ -45,7 +45,8 @@ Copy-Item $pluginAssembly $pluginDirectory
 New-Item $dependencyDirectory -ItemType Directory -Force | Out-Null
 Copy-Item (Join-Path $buildOutput "DynamicTouch.RecordsByOwner.dll") $dependencyDirectory
 Copy-Item $iconSource (Join-Path $stageDirectory "icon.png")
-Copy-Item (Join-Path $repoRoot "LICENSE") (Join-Path $stageDirectory "LICENSE")
+Copy-Item (Join-Path $repoRoot "README.md") (Join-Path $stageDirectory "README.md")
+Copy-Item (Join-Path $repoRoot "LICENSE") (Join-Path $stageDirectory "LICENSE.txt")
 
 New-Item $artifactDirectory -ItemType Directory -Force | Out-Null
 dotnet pack $pluginProject --configuration $Configuration --no-build --output $artifactDirectory `
@@ -58,6 +59,9 @@ $packagePath = Join-Path $artifactDirectory "$packageId.$($expectedAssemblyVersi
 $archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
 try {
     $requiredEntries = @(
+        "icon.png"
+        "README.md"
+        "LICENSE.txt"
         "lib/net48/Plugins/$pluginName.dll"
         "lib/net48/Plugins/$pluginName/DynamicTouch.RecordsByOwner.dll"
     )
