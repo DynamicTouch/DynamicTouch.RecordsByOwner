@@ -8,6 +8,10 @@
 
         public string Name { get; set; }
 
+        public string UniqueName { get; set; }
+
+        public bool IsActive { get; set; }
+
         public bool IsSelected { get; set; }
     }
 }
