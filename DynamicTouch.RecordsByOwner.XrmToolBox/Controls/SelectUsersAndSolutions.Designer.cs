@@ -7,6 +7,7 @@ namespace DynamicTouch.RecordsByOwner
         public System.Windows.Forms.CheckedListBox checkedListBoxUsers;
         public System.Windows.Forms.CheckedListBox checkedListBoxSolutions;
         private System.Windows.Forms.TextBox textBoxUserSearch;
+        private System.Windows.Forms.TextBox textBoxSolutionSearch;
         private System.Windows.Forms.Label labelUsers;
         private System.Windows.Forms.Label labelSolutions;
 
@@ -22,6 +23,7 @@ namespace DynamicTouch.RecordsByOwner
             this.checkedListBoxUsers = new System.Windows.Forms.CheckedListBox();
             this.checkedListBoxSolutions = new System.Windows.Forms.CheckedListBox();
             this.textBoxUserSearch = new System.Windows.Forms.TextBox();
+            this.textBoxSolutionSearch = new System.Windows.Forms.TextBox();
             this.labelUsers = new System.Windows.Forms.Label();
             this.labelSolutions = new System.Windows.Forms.Label();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).BeginInit();
@@ -41,6 +43,7 @@ namespace DynamicTouch.RecordsByOwner
             this.splitContainer1.Panel1.Controls.Add(this.labelUsers);
             this.splitContainer1.Panel1MinSize = 100;
             this.splitContainer1.Panel2.Controls.Add(this.checkedListBoxSolutions);
+            this.splitContainer1.Panel2.Controls.Add(this.textBoxSolutionSearch);
             this.splitContainer1.Panel2.Controls.Add(this.labelSolutions);
             this.splitContainer1.Panel2MinSize = 100;
             this.splitContainer1.Size = new System.Drawing.Size(502, 393);
@@ -79,10 +82,18 @@ namespace DynamicTouch.RecordsByOwner
             //
             this.checkedListBoxSolutions.Dock = System.Windows.Forms.DockStyle.Fill;
             this.checkedListBoxSolutions.FormattingEnabled = true;
-            this.checkedListBoxSolutions.Location = new System.Drawing.Point(0, 23);
+            this.checkedListBoxSolutions.Location = new System.Drawing.Point(0, 51);
             this.checkedListBoxSolutions.Name = "checkedListBoxSolutions";
-            this.checkedListBoxSolutions.Size = new System.Drawing.Size(502, 165);
-            this.checkedListBoxSolutions.TabIndex = 1;
+            this.checkedListBoxSolutions.Size = new System.Drawing.Size(502, 137);
+            this.checkedListBoxSolutions.TabIndex = 2;
+            //
+            // textBoxSolutionSearch
+            //
+            this.textBoxSolutionSearch.Dock = System.Windows.Forms.DockStyle.Top;
+            this.textBoxSolutionSearch.Location = new System.Drawing.Point(0, 23);
+            this.textBoxSolutionSearch.Name = "textBoxSolutionSearch";
+            this.textBoxSolutionSearch.Size = new System.Drawing.Size(502, 28);
+            this.textBoxSolutionSearch.TabIndex = 1;
             //
             // labelSolutions
             //
@@ -91,7 +102,7 @@ namespace DynamicTouch.RecordsByOwner
             this.labelSolutions.Name = "labelSolutions";
             this.labelSolutions.Size = new System.Drawing.Size(502, 23);
             this.labelSolutions.TabIndex = 0;
-            this.labelSolutions.Text = "Solutions";
+            this.labelSolutions.Text = "Solutions (search by name)";
             this.labelSolutions.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;
             //
             // SelectUsersAndSolutions
@@ -104,6 +115,7 @@ namespace DynamicTouch.RecordsByOwner
             this.splitContainer1.Panel1.ResumeLayout(false);
             this.splitContainer1.Panel1.PerformLayout();
             this.splitContainer1.Panel2.ResumeLayout(false);
+            this.splitContainer1.Panel2.PerformLayout();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).EndInit();
             this.splitContainer1.ResumeLayout(false);
             this.ResumeLayout(false);

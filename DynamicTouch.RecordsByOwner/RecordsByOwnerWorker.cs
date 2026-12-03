@@ -11,6 +11,7 @@ public sealed class RecordCountResult
     public User User { get; set; } = null!;
     public int Count { get; set; }
     public string? Error { get; set; }
+    public bool IsComplete { get; set; }
 }
 
 public sealed class RecordsByOwnerWorker
@@ -18,14 +19,15 @@ public sealed class RecordsByOwnerWorker
     private readonly IOrganizationService _service;
     public RecordsByOwnerWorker(IOrganizationService service) => _service = service ?? throw new ArgumentNullException(nameof(service));
 
-    public IReadOnlyList<RecordCountResult> Count(IEnumerable<EntityMetadata> entities, IEnumerable<User> users, Action<int, int>? progress = null)
+    public IReadOnlyList<RecordCountResult> Count(IEnumerable<EntityMetadata> entities, IEnumerable<User> users,
+        Action<int, int>? progress = null, Action<IReadOnlyList<RecordCountResult>>? batchCompleted = null)
     {
         var entityList = entities.ToList();
         var userList = users.ToList();
         var total = entityList.Count * userList.Count;
         var states = entityList.SelectMany(entity => userList.Select(user => new CountState(entity, user))).ToList();
         var pending = states.ToList();
-        const int batchSize = 1000;
+        var batchSize = batchCompleted == null ? 1000 : 100;
         while (pending.Count > 0)
         {
             var batchStates = pending.Take(batchSize).ToList();
@@ -79,15 +81,19 @@ public sealed class RecordsByOwnerWorker
             }
 
             progress?.Invoke(states.Count(state => state.Done), total);
+            batchCompleted?.Invoke(batchStates.Select(ToResult).ToList());
         }
-        return states.Select(state => new RecordCountResult
-        {
-            Entity = state.Entity,
-            User = state.User,
-            Count = state.Count,
-            Error = state.Error
-        }).ToList();
+        return states.Select(ToResult).ToList();
     }
+
+    private static RecordCountResult ToResult(CountState state) => new RecordCountResult
+    {
+        Entity = state.Entity,
+        User = state.User,
+        Count = state.Count,
+        Error = state.Error,
+        IsComplete = state.Done
+    };
 
     private sealed class CountState
     {

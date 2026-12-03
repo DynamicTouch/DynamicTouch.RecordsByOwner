@@ -9,11 +9,14 @@ namespace DynamicTouch.RecordsByOwner
         public SelectUsersAndSolutions()
         {
             InitializeComponent();
+            textBoxSolutionSearch.TextChanged += (sender, args) => SolutionSearchChanged?.Invoke(this, EventArgs.Empty);
         }
 
         public event EventHandler UserSearchChanged;
+        public event EventHandler SolutionSearchChanged;
 
         public string UserSearchText => textBoxUserSearch.Text;
+        public string SolutionSearchText => textBoxSolutionSearch.Text;
 
         public bool IsUpdatingList { get; private set; }
 
@@ -34,13 +37,17 @@ namespace DynamicTouch.RecordsByOwner
 
         public void SetSolutions(IList<Solution> solutions)
         {
-            checkedListBoxSolutions.DisplayMember = "Name";
-            checkedListBoxSolutions.DataSource = null;
-            checkedListBoxSolutions.DataSource = solutions;
-            for (var index = 0; index < solutions.Count; index++)
+            IsUpdatingList = true;
+            try
             {
-                checkedListBoxSolutions.SetItemChecked(index, solutions[index].IsSelected);
+                checkedListBoxSolutions.DataSource = null;
+                checkedListBoxSolutions.DataSource = solutions;
+                for (var index = 0; index < solutions.Count; index++)
+                {
+                    checkedListBoxSolutions.SetItemChecked(index, solutions[index].IsSelected);
+                }
             }
+            finally { IsUpdatingList = false; }
         }
 
         private void textBoxUserSearch_TextChanged(object sender, EventArgs e)

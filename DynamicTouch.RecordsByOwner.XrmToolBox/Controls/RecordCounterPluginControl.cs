@@ -7,7 +7,6 @@ using System.Collections.Generic;
 using System.ComponentModel;
 using System.Data;
 using System.Linq;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using XrmToolBox.Extensibility;
 
@@ -22,6 +21,8 @@ namespace DynamicTouch.RecordsByOwner
         private List<Solution> Solutions;
         private List<SolutionComponent> SolutionComponents;
         private List<EntityMetadata> Entities;
+        private DataGridViewColumn sortColumn;
+        private bool sortDescending = true;
 
         public RecordCounterPluginControl()
         {
@@ -34,7 +35,13 @@ namespace DynamicTouch.RecordsByOwner
             selectUsersAndSolutions1.checkedListBoxSolutions.ItemCheck += CheckedListBoxSolutions_ItemCheck;
             selectUsersAndSolutions1.checkedListBoxUsers.ItemCheck += CheckedListBoxUsers_ItemCheck;
             selectUsersAndSolutions1.UserSearchChanged += (sender, args) => ApplyUserFilter();
-            entityRecordBindingSource.DataSource = EntityItems;
+            selectUsersAndSolutions1.SolutionSearchChanged += (sender, args) => ApplySolutionFilter();
+            sortColumn = dataGridViewTextBoxColumn2;
+            logicalNameDataGridViewTextBoxColumn.SortMode = DataGridViewColumnSortMode.Programmatic;
+            dataGridViewTextBoxColumn2.SortMode = DataGridViewColumnSortMode.Programmatic;
+            dataGridView1.ColumnHeaderMouseClick += SortGridByColumn;
+            entityRecordBindingSource.DataSource = new BindingList<EntityRecord>();
+            RefreshGridOrder();
             dataGridView1.DoubleBuffered(true);
         }
         private void CheckedListBoxUsers_ItemCheck(object sender, ItemCheckEventArgs e)
@@ -72,10 +79,21 @@ namespace DynamicTouch.RecordsByOwner
                     (user.Email ?? string.Empty).IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
             selectUsersAndSolutions1.SetVisibleUsers(visibleUsers);
         }
+        private void ApplySolutionFilter()
+        {
+            if (Solutions == null) return;
+            var search = selectUsersAndSolutions1.SolutionSearchText.Trim();
+            var visibleSolutions = string.IsNullOrEmpty(search)
+                ? Solutions
+                : Solutions.Where(solution =>
+                    solution.Name.IndexOf(search, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+            selectUsersAndSolutions1.SetSolutions(visibleSolutions);
+        }
         private void CheckedListBoxSolutions_ItemCheck(object sender, ItemCheckEventArgs e)
         {
-            if (Solutions == null || e.Index >= Solutions.Count) return;
-            Solutions[e.Index].IsSelected = (e.NewValue != CheckState.Unchecked);
+            if (selectUsersAndSolutions1.IsUpdatingList) return;
+            if (!(selectUsersAndSolutions1.checkedListBoxSolutions.Items[e.Index] is Solution solution)) return;
+            solution.IsSelected = e.NewValue != CheckState.Unchecked;
             UpdateEntityGridView();
         }
         private void UpdateEntityGridView()
@@ -97,10 +115,44 @@ namespace DynamicTouch.RecordsByOwner
                 }
             );
 
-            BindingList<EntityRecord> filtered = new BindingList<EntityRecord>(EntityItems.Where(obj => obj.Visible).ToList());
-            dataGridView1.DataSource = filtered;
-            dataGridView1.Refresh();
+            RefreshGridOrder();
         }
+
+        private void SortGridByColumn(object sender, DataGridViewCellMouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || e.ColumnIndex < 0) return;
+            var column = dataGridView1.Columns[e.ColumnIndex];
+            if (column != logicalNameDataGridViewTextBoxColumn && column != dataGridViewTextBoxColumn2) return;
+
+            sortDescending = column == sortColumn ? !sortDescending : column == dataGridViewTextBoxColumn2;
+            sortColumn.HeaderCell.SortGlyphDirection = SortOrder.None;
+            sortColumn = column;
+            RefreshGridOrder();
+        }
+
+        private void RefreshGridOrder()
+        {
+            var visible = EntityItems.Where(entity => entity.Visible);
+            var names = StringComparer.OrdinalIgnoreCase;
+            var ordered = sortColumn == dataGridViewTextBoxColumn2
+                ? (sortDescending ? visible.OrderByDescending(entity => entity.RecordCount)
+                    : visible.OrderBy(entity => entity.RecordCount)).ThenBy(entity => entity.LogicalName, names)
+                : (sortDescending ? visible.OrderByDescending(entity => entity.LogicalName, names)
+                    : visible.OrderBy(entity => entity.LogicalName, names));
+            var rows = ordered.ToList();
+            sortColumn.HeaderCell.SortGlyphDirection = sortDescending ? SortOrder.Descending : SortOrder.Ascending;
+            if (rows.SequenceEqual(entityRecordBindingSource.List.Cast<EntityRecord>())) return;
+
+            dataGridView1.EndEdit();
+            var current = entityRecordBindingSource.Current as EntityRecord;
+            var firstRow = dataGridView1.FirstDisplayedScrollingRowIndex;
+            entityRecordBindingSource.DataSource = new BindingList<EntityRecord>(rows);
+            var currentIndex = rows.IndexOf(current);
+            if (currentIndex >= 0) entityRecordBindingSource.Position = currentIndex;
+            if (firstRow >= 0 && rows.Count > 0)
+                dataGridView1.FirstDisplayedScrollingRowIndex = Math.Min(firstRow, rows.Count - 1);
+        }
+
         private void GetData()
         {
             WorkAsync(new WorkAsyncInfo
@@ -127,7 +179,7 @@ namespace DynamicTouch.RecordsByOwner
 
                     var activeSolution = Solutions.FirstOrDefault(solution => solution.IsActive);
                     if (activeSolution != null) activeSolution.IsSelected = true;
-                    selectUsersAndSolutions1.SetSolutions(Solutions);
+                    ApplySolutionFilter();
                     ApplyUserFilter();
 
                     EntityItems.Clear();
@@ -285,6 +337,8 @@ namespace DynamicTouch.RecordsByOwner
         
         private void QueueRecords()
         {
+            if (Users == null || Service == null || !toolStripButton2.Enabled) return;
+            dataGridView1.EndEdit();
             var entities = EntityItems.Where(entity => entity.Visible && entity.CountRecords).ToList();
             var selectedUsers = Users.Where(user => user.IsSelected).ToList();
             if (entities.Count == 0 || selectedUsers.Count == 0)
@@ -293,39 +347,87 @@ namespace DynamicTouch.RecordsByOwner
                 return;
             }
 
-            WorkAsync(new WorkAsyncInfo
-            {
-                Message = "Counting records",
-                Work = (worker, args) => args.Result = new RecordsByOwnerWorker(Service).Count(
-                    entities.Select(item => Entities.First(metadata => metadata.LogicalName == item.LogicalName)),
-                    selectedUsers),
-                PostWorkCallBack = args =>
-                {
-                    if (args.Error != null)
-                    {
-                        MessageBox.Show(args.Error.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
-                        return;
-                    }
+            var entityByName = entities.ToDictionary(entity => entity.LogicalName);
+            var metadata = Entities.Where(entity => entityByName.ContainsKey(entity.LogicalName)).ToList();
+            if (metadata.Count == 0) return;
+            var service = Service;
+            var solutions = Solutions;
+            toolStripButton2.Enabled = false;
+            tsbExportExcel.Enabled = false;
+            var total = metadata.Count * selectedUsers.Count;
+            var completed = 0;
 
-                    var results = args.Result as IReadOnlyList<RecordCountResult>;
-                    if (results == null) return;
-                    foreach (var result in results)
+            var runOwners = new Dictionary<EntityRecord, Dictionary<Guid, RecordByOwner>>();
+            try
+            {
+                foreach (var entity in entities)
+                {
+                    var owners = new Dictionary<Guid, RecordByOwner>();
+                    runOwners.Add(entity, owners);
+                    foreach (var user in selectedUsers)
                     {
-                        var entity = EntityItems.FirstOrDefault(item => item.LogicalName == result.Entity.LogicalName);
-                        if (entity == null) continue;
-                        var owner = entity.OwnerRecords.Records.FirstOrDefault(item => item.UserId == result.User.Id);
+                        var owner = entity.OwnerRecords.Records.FirstOrDefault(item => item.UserId == user.Id);
                         if (owner == null)
                         {
-                            owner = new RecordByOwner { UserId = result.User.Id, UserName = result.User.Name, EntityId = entity.MetadataId, IsSelected = true };
+                            owner = new RecordByOwner { UserId = user.Id, UserName = user.Name, EntityId = entity.MetadataId, IsSelected = true };
                             entity.OwnerRecords.Records.Add(owner);
                         }
-                        owner.Count = result.Count;
-                        owner.Status = result.Error == null ? CountStatus.Ready : CountStatus.Error;
+                        owner.Count = 0;
+                        owner.Status = CountStatus.Counting;
+                        owners.Add(user.Id, owner);
                     }
-                    foreach (var entity in entities) entity.RefreshCountState();
-                    UpdateEntityGridView();
+                    entity.RefreshCountState();
                 }
-            });
+                RefreshGridOrder();
+
+                WorkAsync(new WorkAsyncInfo
+                {
+                    Message = $"Counting records · 0 / {total:N0}",
+                    Work = (worker, args) => new RecordsByOwnerWorker(service).Count(
+                        metadata, selectedUsers, batchCompleted: batch => worker.ReportProgress(0, batch)),
+                    ProgressChanged = args =>
+                    {
+                        if (IsDisposed || Service != service || Solutions != solutions) return;
+                        if (!(args.UserState is IReadOnlyList<RecordCountResult> batch)) return;
+
+                        var changed = new HashSet<EntityRecord>();
+                        foreach (var result in batch)
+                        {
+                            var entity = entityByName[result.Entity.LogicalName];
+                            var owner = runOwners[entity][result.User.Id];
+                            owner.Count = result.Count;
+                            owner.Status = result.Error != null ? CountStatus.Error
+                                : result.IsComplete ? CountStatus.Ready : CountStatus.Counting;
+                            if (result.IsComplete) completed++;
+                            changed.Add(entity);
+                        }
+                        foreach (var entity in changed) entity.RefreshCountState();
+                        SetWorkingMessage($"Counting records · {completed:N0} / {total:N0}");
+                        if (sortColumn == dataGridViewTextBoxColumn2) RefreshGridOrder();
+                    },
+                    PostWorkCallBack = args => FinishCount(args.Error)
+                });
+            }
+            catch (Exception exception)
+            {
+                FinishCount(exception);
+            }
+
+            void FinishCount(Exception exception)
+            {
+                if (IsDisposed) return;
+                toolStripButton2.Enabled = true;
+                tsbExportExcel.Enabled = true;
+                if (exception == null || Service != service || Solutions != solutions) return;
+
+                foreach (var entry in runOwners)
+                {
+                    foreach (var owner in entry.Value.Values.Where(owner => owner.Status == CountStatus.Counting))
+                        owner.Status = CountStatus.Error;
+                    entry.Key.RefreshCountState();
+                }
+                MessageBox.Show(exception.ToString(), "Error", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
         }
 
     }

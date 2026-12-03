@@ -35,7 +35,8 @@ $expectedAssemblyVersion = [version]::new($packageVersion.Major, $packageVersion
 if ($assembly.Name -cne $pluginName -or $assemblyVersion -ne $expectedAssemblyVersion) {
     throw "Expected $pluginName assembly version $expectedAssemblyVersion, found $($assembly.FullName)."
 }
-if (-not (Test-Path (Join-Path $repoRoot "assets\records-by-owner.png"))) { throw "Package icon not found." }
+$iconSource = Join-Path $repoRoot "assets\records-by-owner-v2.png"
+if (-not (Test-Path $iconSource)) { throw "Package icon not found." }
 if (-not (Test-Path (Join-Path $repoRoot "LICENSE"))) { throw "License file not found." }
 
 if (Test-Path $stageDirectory) { Remove-Item $stageDirectory -Recurse -Force }
@@ -43,7 +44,7 @@ New-Item $pluginDirectory -ItemType Directory -Force | Out-Null
 Copy-Item $pluginAssembly $pluginDirectory
 New-Item $dependencyDirectory -ItemType Directory -Force | Out-Null
 Copy-Item (Join-Path $buildOutput "DynamicTouch.RecordsByOwner.dll") $dependencyDirectory
-Copy-Item (Join-Path $repoRoot "assets\records-by-owner.png") (Join-Path $stageDirectory "icon.png")
+Copy-Item $iconSource (Join-Path $stageDirectory "icon.png")
 Copy-Item (Join-Path $repoRoot "LICENSE") (Join-Path $stageDirectory "LICENSE")
 
 New-Item $artifactDirectory -ItemType Directory -Force | Out-Null

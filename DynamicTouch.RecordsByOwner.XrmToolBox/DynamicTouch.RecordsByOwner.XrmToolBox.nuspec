@@ -2,19 +2,19 @@
 <package>
   <metadata>
     <id>Dynamictouch.RecordCounter</id>
-    <version>2.0.0</version>
+    <version>2.0.1</version>
     <title>Records By Owner</title>
     <authors>DynamicTouch</authors>
     <owners>DynamicTouch</owners>
     <copyright>Copyright (c) 2026 DynamicTouch</copyright>
     <license type="expression">MIT</license>
     <projectUrl>https://github.com/DynamicTouch/DynamicTouch.RecordsByOwner</projectUrl>
-    <iconUrl>https://raw.githubusercontent.com/DynamicTouch/DynamicTouch.RecordsByOwner/master/assets/records-by-owner.png</iconUrl>
+    <iconUrl>https://raw.githubusercontent.com/DynamicTouch/DynamicTouch.RecordsByOwner/master/assets/records-by-owner-v2.png</iconUrl>
     <icon>icon.png</icon>
     <requireLicenseAcceptance>false</requireLicenseAcceptance>
     <description>Count Dataverse records by owner, with user and solution filters.</description>
     <summary>Count records by owner in XrmToolBox.</summary>
-    <releaseNotes>Version 2.0.0 updates XrmToolBox compatibility, shares Dataverse logic with the console application, and adds searchable users, email display, active solution selection, and Excel export.</releaseNotes>
+    <releaseNotes>Version 2.0.1 refreshes the tool icon in XrmToolBox and adds solution search, live counting updates, and grid sorting.</releaseNotes>
     <tags>XrmToolBox Dataverse Records Owner Count</tags>
     <dependencies>
       <group targetFramework=".NETFramework4.8">

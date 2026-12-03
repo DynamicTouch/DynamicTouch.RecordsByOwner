@@ -14,23 +14,17 @@
             Records = new List<RecordByOwner>();
         }
 
-        public CountStatus Status { get
+        public CountStatus Status
+        {
+            get
             {
-
-                CountStatus returnValue = CountStatus.None;
-
-                if (Records.Where(t => t.Status == CountStatus.Error).Count() > 0)
-                    returnValue = CountStatus.Error;
-                    if (Records.Count == Records.Where(t => t.Status == CountStatus.Ready).Count())
-                    returnValue = CountStatus.Ready;
-                else if (Records.Where(r => r.Status == CountStatus.Counting).Count() > 0)
-                    returnValue = CountStatus.Counting;
-                else if (Records.Where(r => r.Status == CountStatus.Queued).Count() > 0)
-                    returnValue = CountStatus.Queued;
-                else if (Records.Where(r => r.Status == CountStatus.None).Count() > 0)
-                    returnValue = CountStatus.None;
-
-                return returnValue;
+                var selectedOwners = Records.Where(owner => owner.IsSelected).ToList();
+                if (selectedOwners.Any(owner => owner.Status == CountStatus.Error)) return CountStatus.Error;
+                if (selectedOwners.Any(owner => owner.Status == CountStatus.Counting)) return CountStatus.Counting;
+                if (selectedOwners.Any(owner => owner.Status == CountStatus.Queued)) return CountStatus.Queued;
+                if (selectedOwners.Count > 0 && selectedOwners.All(owner => owner.Status == CountStatus.Ready))
+                    return CountStatus.Ready;
+                return CountStatus.None;
             }
         }
 
