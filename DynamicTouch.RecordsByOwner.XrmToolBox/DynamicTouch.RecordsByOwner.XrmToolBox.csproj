@@ -6,7 +6,7 @@
     <ImplicitUsings>disable</ImplicitUsings>
     <Nullable>disable</Nullable>
     <LangVersion>latest</LangVersion>
-    <AssemblyName>DynamicTouch.RecordsByOwner.XrmToolBox</AssemblyName>
+    <AssemblyName>DynamicTouch.RecordCounter</AssemblyName>
     <RootNamespace>DynamicTouch.RecordsByOwner</RootNamespace>
     <GenerateAssemblyInfo>false</GenerateAssemblyInfo>
     <Company>DynamicTouch</Company>

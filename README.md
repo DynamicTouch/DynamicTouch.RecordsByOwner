@@ -32,7 +32,7 @@ Create the XrmToolBox NuGet package with:
 .\package-xrmtoolbox.ps1 -Configuration Release
 ```
 
-The package is written to `artifacts`.
+The package is written to `artifacts`. It keeps the published NuGet ID `Dynamictouch.RecordCounter` and plugin DLL name `DynamicTouch.RecordCounter.dll` so it can update the existing XrmToolBox listing. The packaging script checks that the package and assembly versions match and that the plugin and its shared library are packaged in the expected locations.
 
 ## License
 

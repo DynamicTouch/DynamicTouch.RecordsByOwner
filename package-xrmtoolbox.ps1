@@ -12,7 +12,13 @@ $buildOutput = Join-Path $repoRoot "DynamicTouch.RecordsByOwner.XrmToolBox\bin\$
 $artifactDirectory = Join-Path $repoRoot "artifacts"
 $stageDirectory = Join-Path $artifactDirectory "xrmtoolbox-package"
 $pluginDirectory = Join-Path $stageDirectory "Plugins"
-$dependencyDirectory = Join-Path $pluginDirectory "DynamicTouch.RecordsByOwner.XrmToolBox"
+$pluginName = "DynamicTouch.RecordCounter"
+$dependencyDirectory = Join-Path $pluginDirectory $pluginName
+
+[xml]$manifest = Get-Content -LiteralPath $nuspecPath -Raw
+$packageId = $manifest.package.metadata.id
+$packageVersion = [version]$manifest.package.metadata.version
+if ($packageId -ine $pluginName) { throw "Keep the existing XrmToolBox package ID: $pluginName." }
 
 dotnet restore $pluginProject
 if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed." }
@@ -20,8 +26,15 @@ if ($LASTEXITCODE -ne 0) { throw "dotnet restore failed." }
 dotnet build $pluginProject --configuration $Configuration --framework net48 --no-restore
 if ($LASTEXITCODE -ne 0) { throw "The XrmToolBox project did not build." }
 
-$pluginAssembly = Join-Path $buildOutput "DynamicTouch.RecordsByOwner.XrmToolBox.dll"
+$pluginAssembly = Join-Path $buildOutput "$pluginName.dll"
 if (-not (Test-Path $pluginAssembly)) { throw "Plugin assembly not found: $pluginAssembly" }
+$assembly = [System.Reflection.AssemblyName]::GetAssemblyName($pluginAssembly)
+$assemblyVersion = $assembly.Version
+$revision = [Math]::Max(0, $packageVersion.Revision)
+$expectedAssemblyVersion = [version]::new($packageVersion.Major, $packageVersion.Minor, $packageVersion.Build, $revision)
+if ($assembly.Name -cne $pluginName -or $assemblyVersion -ne $expectedAssemblyVersion) {
+    throw "Expected $pluginName assembly version $expectedAssemblyVersion, found $($assembly.FullName)."
+}
 if (-not (Test-Path (Join-Path $repoRoot "assets\records-by-owner.png"))) { throw "Package icon not found." }
 if (-not (Test-Path (Join-Path $repoRoot "LICENSE"))) { throw "License file not found." }
 
@@ -38,4 +51,21 @@ dotnet pack $pluginProject --configuration $Configuration --no-build --output $a
     "-p:NuspecFile=$nuspecPath" "-p:NuspecBasePath=$stageDirectory"
 if ($LASTEXITCODE -ne 0) { throw "NuGet package creation failed." }
 
-Write-Host "XrmToolBox package created in $artifactDirectory"
+# NuGet omits a zero revision from the package filename.
+$versionFields = if ($revision -eq 0) { 3 } else { 4 }
+$packagePath = Join-Path $artifactDirectory "$packageId.$($expectedAssemblyVersion.ToString($versionFields)).nupkg"
+$archive = [System.IO.Compression.ZipFile]::OpenRead($packagePath)
+try {
+    $requiredEntries = @(
+        "lib/net48/Plugins/$pluginName.dll"
+        "lib/net48/Plugins/$pluginName/DynamicTouch.RecordsByOwner.dll"
+    )
+    foreach ($entry in $requiredEntries) {
+        if (-not $archive.GetEntry($entry)) { throw "Package is missing $entry." }
+    }
+}
+finally {
+    $archive.Dispose()
+}
+
+Write-Host "XrmToolBox package created and verified: $packagePath"

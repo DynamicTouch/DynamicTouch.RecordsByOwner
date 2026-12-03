@@ -1,7 +1,7 @@
 <?xml version="1.0"?>
 <package>
   <metadata>
-    <id>DynamicTouch.RecordsByOwner.XrmToolBox</id>
+    <id>Dynamictouch.RecordCounter</id>
     <version>2.0.0</version>
     <title>Records By Owner</title>
     <authors>DynamicTouch</authors>
@@ -25,7 +25,7 @@
   <files>
     <file src="icon.png" target="" />
     <file src="LICENSE" target="LICENSE.txt" />
-    <file src="Plugins\DynamicTouch.RecordsByOwner.XrmToolBox.dll" target="lib\net48\Plugins" />
-    <file src="Plugins\DynamicTouch.RecordsByOwner.XrmToolBox\*.dll" target="lib\net48\Plugins\DynamicTouch.RecordsByOwner.XrmToolBox" />
+    <file src="Plugins\DynamicTouch.RecordCounter.dll" target="lib\net48\Plugins" />
+    <file src="Plugins\DynamicTouch.RecordCounter\*.dll" target="lib\net48\Plugins\DynamicTouch.RecordCounter" />
   </files>
 </package>
